@@ -35,9 +35,22 @@ function section_of($sec) { return row('SELECT s.*, c.name cname FROM sections s
 function can_section($u, $sec) {
     return $u['role'] === 'admin' || val('SELECT COUNT(*) FROM assignments WHERE teacher_id=? AND section_id=?', [$u['id'], $sec]) || val('SELECT COUNT(*) FROM sections WHERE id=? AND teacher_id=?', [$sec, $u['id']]);
 }
-function need_sheet($u, $sec, $sub) {
+/** The class teacher (वर्गशिक्षक) of this section. */
+function is_class_teacher($u, $sec) { return (bool) val('SELECT COUNT(*) FROM sections WHERE id=? AND teacher_id=? AND deleted=0', [$sec, $u['id']]); }
+/** School's own order of subjects. Runs once, then stays as saved. */
+const SUBJECT_ORDER = ['मराठी', 'हिंदी', 'इंग्रजी', 'गणित', 'परिसर अभ्यास 1+2', 'विज्ञान', 'इतिहास+भूगोल', 'कला', 'कार्यानुभव', 'शारीरिक शिक्षण'];
+function fix_subject_order() {
+    if (setting('subject_order') === '1') return;
+    tx(function () {
+        $at = array_flip(SUBJECT_ORDER); $n = count(SUBJECT_ORDER);
+        foreach (rows('SELECT id, name, sort FROM subjects') as $r) q('UPDATE subjects SET sort=? WHERE id=?', [isset($at[$r['name']]) ? $at[$r['name']] + 1 : $n + 1 + (int) $r['sort'], $r['id']]);
+        set_setting('subject_order', '1');
+    });
+}
+/** $read: the class teacher may look at every subject of the class, but only the subject's own teacher writes. */
+function need_sheet($u, $sec, $sub, $read = false) {
     $s = section_of($sec);
-    if ($u['role'] !== 'admin' && !val('SELECT COUNT(*) FROM assignments WHERE teacher_id=? AND section_id=? AND subject_id=?', [$u['id'], $sec, $sub])) fail('Ye class / vishay aapko assign nahi hai', 403);
+    if ($u['role'] !== 'admin' && !($read && is_class_teacher($u, $sec)) && !val('SELECT COUNT(*) FROM assignments WHERE teacher_id=? AND section_id=? AND subject_id=?', [$u['id'], $sec, $sub])) fail('Ye class / vishay aapko assign nahi hai', 403);
     $cs = class_subject($s['class_id'], $sub);
     if (!$cs || !$cs['active']) fail('Ye vishay is class ke liye band hai', 403);
     return [$s, $cs];
@@ -98,7 +111,7 @@ function snapshot($u, $term, $sec, $sub) {
 function full_row($m, $comps) { foreach ($comps as $i => $c) if ($c['on'] && !isset($m[$i])) return false; return true; }
 
 /** For each section x active subject: how many students are completely filled. */
-function progress($term, $u) {
+function progress($term, $u, $class = false) {
     $st = array_column(rows('SELECT section_id, COUNT(*) n FROM students WHERE deleted=0 GROUP BY section_id'), 'n', 'section_id');
     $cnt = [];
     foreach (rows('SELECT s.section_id, m.subject_id, m.student_id, m.comp FROM marks m JOIN students s ON s.id=m.student_id WHERE m.yr=? AND m.term=? AND s.deleted=0', [yr(), $term]) as $r) $cnt[$r['section_id'] . '|' . $r['subject_id']][$r['student_id']][$r['comp']] = 1;
@@ -106,13 +119,13 @@ function progress($term, $u) {
     $who = []; $mine = [];
     foreach (rows('SELECT a.section_id, a.subject_id, a.teacher_id, u.name FROM assignments a JOIN users u ON u.id=a.teacher_id AND u.deleted=0') as $r) { $k = $r['section_id'] . '|' . $r['subject_id']; $who[$k][] = $r['name']; if ($r['teacher_id'] == $u['id']) $mine[$k] = 1; }
     $out = [];
-    foreach (rows('SELECT s.id sec, s.name sname, c.id cls, c.name cname, j.id sub, j.name jname, cs.comps FROM sections s JOIN classes c ON c.id=s.class_id AND c.deleted=0 JOIN class_subjects cs ON cs.class_id=c.id AND cs.active=1 JOIN subjects j ON j.id=cs.subject_id AND j.deleted=0 WHERE s.deleted=0 ORDER BY c.sort, c.id, s.name, j.sort, j.id') as $r) {
+    foreach (rows('SELECT s.id sec, s.name sname, s.teacher_id tid, c.id cls, c.name cname, j.id sub, j.name jname, cs.comps FROM sections s JOIN classes c ON c.id=s.class_id AND c.deleted=0 JOIN class_subjects cs ON cs.class_id=c.id AND cs.active=1 JOIN subjects j ON j.id=cs.subject_id AND j.deleted=0 WHERE s.deleted=0 ORDER BY c.sort, c.id, s.name, j.sort, j.id') as $r) {
         $k = $r['sec'] . '|' . $r['sub'];
-        if ($u['role'] !== 'admin' && !isset($mine[$k])) continue;
+        if ($class ? $r['tid'] != $u['id'] : $u['role'] !== 'admin' && !isset($mine[$k])) continue;
         $comps = json_decode($r['comps'], true); $done = 0;
         foreach ($cnt[$k] ?? [] as $m) $done += full_row($m, $comps) ? 1 : 0;
-        unset($r['comps']);
-        $out[] = $r + ['total' => (int) ($st[$r['sec']] ?? 0), 'done' => $done, 'started' => count($cnt[$k] ?? []), 'submitted' => $sub[$k] ?? null, 'teachers' => $who[$k] ?? []];
+        unset($r['comps'], $r['tid']);
+        $out[] = $r + ['mine' => isset($mine[$k]), 'total' => (int) ($st[$r['sec']] ?? 0), 'done' => $done, 'started' => count($cnt[$k] ?? []), 'submitted' => $sub[$k] ?? null, 'teachers' => $who[$k] ?? []];
     }
     return $out;
 }

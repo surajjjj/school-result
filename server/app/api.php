@@ -65,6 +65,7 @@ function c_password($in, $u) {
     return ['ok' => 1];
 }
 function c_boot($in, $u) {
+    fix_subject_order();
     $cs = array_map(fn($r) => ['comps' => json_decode($r['comps'], true)] + $r, rows('SELECT class_id, subject_id, active, comps FROM class_subjects'));
     return ['user' => $u, 'school' => pub_school(), 'today' => date('Y-m-d'),
         'classes' => rows('SELECT id, name, sort FROM classes WHERE deleted=0 ORDER BY sort, id'),
@@ -75,18 +76,21 @@ function c_boot($in, $u) {
         'assigned' => $u['role'] === 'admin' ? rows('SELECT teacher_id, section_id, subject_id FROM assignments') : []];
 }
 function c_progress($in, $u) { return progress(term_ok($in['term'] ?? 1), $u); }
+/** Class teacher: every subject of the own class, who teaches it and how much is filled. */
+function c_class_progress($in, $u) { return progress(term_ok($in['term'] ?? 1), $u, true); }
 function c_sheet($in, $u) {
-    $t = term_ok($in['term'] ?? 0); [$s, $cs] = need_sheet($u, (int) $in['section'], (int) $in['subject']);
+    $t = term_ok($in['term'] ?? 0); [$s, $cs] = need_sheet($u, (int) $in['section'], (int) $in['subject'], true);
+    $view = $u['role'] !== 'admin' && !val('SELECT COUNT(*) FROM assignments WHERE teacher_id=? AND section_id=? AND subject_id=?', [$u['id'], $s['id'], $cs['subject_id']]);
     $tn = array_column(rows('SELECT u.name FROM assignments a JOIN users u ON u.id=a.teacher_id AND u.deleted=0 WHERE a.section_id=? AND a.subject_id=?', [$s['id'], $cs['subject_id']]), 'name');
     return ['term' => $t, 'section' => ['id' => $s['id'], 'class_id' => $s['class_id'], 'name' => $s['name'], 'cname' => $s['cname']], 'subject' => (int) $cs['subject_id'], 'comps' => $cs['comps'], 'teacher' => implode(', ', $tn),
-        'students' => section_students($s['id']), 'marks' => (object) array_map(fn($x) => (object) $x, sheet_marks($t, $s['id'], $cs['subject_id'])), 'locked' => $u['role'] !== 'admin' && (bool) setting("lock_$t"),
+        'students' => section_students($s['id']), 'marks' => (object) array_map(fn($x) => (object) $x, sheet_marks($t, $s['id'], $cs['subject_id'])), 'locked' => $view || ($u['role'] !== 'admin' && (bool) setting("lock_$t")), 'view' => $view,
         'submitted' => val('SELECT MAX(saved) FROM snapshots WHERE yr=? AND term=? AND section_id=? AND subject_id=?', [yr(), $t, $s['id'], $cs['subject_id']])];
 }
 function c_save_marks($in, $u) { return save_cells($u, $in['term'] ?? 0, (int) $in['section'], (int) $in['subject'], (array) ($in['cells'] ?? []), 'app'); }
 function c_submit($in, $u) { $t = term_ok($in['term'] ?? 0); if ($u['role'] !== 'admin' && setting("lock_$t")) fail('Is satra ke marks admin ne band kiye hain', 423); snapshot($u, $t, (int) $in['section'], (int) $in['subject']); return ['ok' => 1, 'at' => now()]; }
 /** Everything the class-level reports need, for both terms. */
 function c_report($in, $u) {
-    $s = section_of((int) $in['section']); if (!can_section($u, $s['id'])) fail('Ye class aapko assign nahi hai', 403);
+    $s = section_of((int) $in['section']); if ($u['role'] !== 'admin' && !is_class_teacher($u, $s['id'])) fail('Poori class ki report sirf class teacher dekh sakte hain', 403);
     $m = []; foreach (rows('SELECT m.term, m.student_id, m.subject_id, m.comp, m.val FROM marks m JOIN students s ON s.id=m.student_id WHERE m.yr=? AND s.section_id=? AND s.deleted=0', [yr(), $s['id']]) as $r) $m[$r['term']][$r['student_id']][$r['subject_id']][$r['comp']] = num($r['val']);
     $sub = array_map(fn($r) => ['comps' => json_decode($r['comps'], true)] + $r, rows('SELECT j.id, j.name, cs.comps FROM class_subjects cs JOIN subjects j ON j.id=cs.subject_id AND j.deleted=0 WHERE cs.class_id=? AND cs.active=1 ORDER BY j.sort, j.id', [$s['class_id']]));
     return ['section' => ['id' => $s['id'], 'name' => $s['name'], 'cname' => $s['cname'], 'teacher' => $s['teacher_id'] ? val('SELECT name FROM users WHERE id=?', [$s['teacher_id']]) : ''], 'students' => section_students($s['id']), 'subjects' => $sub, 'marks' => json_decode(json_encode($m, JSON_FORCE_OBJECT))];
