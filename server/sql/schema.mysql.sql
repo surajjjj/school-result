@@ -1,0 +1,25 @@
+-- School Result: MySQL tables. Setup page ye khud bana deta hai, haath se chalana zaroori nahi.
+CREATE TABLE settings (k VARCHAR(60) PRIMARY KEY, v MEDIUMTEXT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE users (id INT AUTO_INCREMENT PRIMARY KEY, role VARCHAR(10) NOT NULL, name VARCHAR(150) NOT NULL, email VARCHAR(150) NOT NULL, phone VARCHAR(20), pass VARCHAR(255) NOT NULL, active INT NOT NULL DEFAULT 1, deleted INT NOT NULL DEFAULT 0, created VARCHAR(19)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE sessions (token VARCHAR(64) PRIMARY KEY, user_id INT NOT NULL, expires VARCHAR(19) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE login_tries (id INT AUTO_INCREMENT PRIMARY KEY, who VARCHAR(190) NOT NULL, tried VARCHAR(19) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE classes (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(60) NOT NULL, sort INT NOT NULL DEFAULT 0, deleted INT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE sections (id INT AUTO_INCREMENT PRIMARY KEY, class_id INT NOT NULL, name VARCHAR(40) NOT NULL, teacher_id INT, deleted INT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE subjects (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL, sort INT NOT NULL DEFAULT 0, deleted INT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE class_subjects (id INT AUTO_INCREMENT PRIMARY KEY, class_id INT NOT NULL, subject_id INT NOT NULL, active INT NOT NULL DEFAULT 1, comps VARCHAR(500) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE students (id INT AUTO_INCREMENT PRIMARY KEY, class_id INT NOT NULL, section_id INT NOT NULL, roll INT NOT NULL, reg_no VARCHAR(40), name VARCHAR(150) NOT NULL, category VARCHAR(40), gender VARCHAR(10), dob VARCHAR(10), mobile VARCHAR(20), deleted INT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE assignments (id INT AUTO_INCREMENT PRIMARY KEY, teacher_id INT NOT NULL, class_id INT NOT NULL, section_id INT NOT NULL, subject_id INT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE marks (yr VARCHAR(9) NOT NULL, term INT NOT NULL, student_id INT NOT NULL, subject_id INT NOT NULL, comp INT NOT NULL, val DECIMAL(5,1) NOT NULL, user_id INT, saved VARCHAR(19), PRIMARY KEY (yr, term, student_id, subject_id, comp)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE mark_log (id INT AUTO_INCREMENT PRIMARY KEY, yr VARCHAR(9) NOT NULL, term INT NOT NULL, student_id INT NOT NULL, class_id INT NOT NULL, section_id INT NOT NULL, subject_id INT NOT NULL, comp INT NOT NULL, was DECIMAL(5,1), now_val DECIMAL(5,1), user_id INT, who VARCHAR(150), via VARCHAR(20), logged VARCHAR(19) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE snapshots (id INT AUTO_INCREMENT PRIMARY KEY, yr VARCHAR(9) NOT NULL, term INT NOT NULL, class_id INT NOT NULL, section_id INT NOT NULL, subject_id INT NOT NULL, who VARCHAR(150), saved VARCHAR(19) NOT NULL, filled INT NOT NULL, data MEDIUMTEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE attendance (day VARCHAR(10) NOT NULL, student_id INT NOT NULL, status VARCHAR(1) NOT NULL, user_id INT, PRIMARY KEY (day, student_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE gallery (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, class_id INT, caption VARCHAR(200), file VARCHAR(80) NOT NULL, created VARCHAR(19) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE UNIQUE INDEX ux_users_email ON users (email);
+CREATE INDEX ix_st ON students (section_id, deleted, roll);
+CREATE UNIQUE INDEX ux_cs ON class_subjects (class_id, subject_id);
+CREATE UNIQUE INDEX ux_as ON assignments (teacher_id, section_id, subject_id);
+CREATE INDEX ix_mk ON marks (student_id, subject_id);
+CREATE INDEX ix_log ON mark_log (section_id, subject_id, term);
+CREATE INDEX ix_log2 ON mark_log (student_id);
+CREATE INDEX ix_snap ON snapshots (section_id, subject_id, term);
+CREATE INDEX ix_try ON login_tries (who, tried);

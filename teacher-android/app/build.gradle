@@ -1,0 +1,21 @@
+plugins { id "com.android.application" }
+def url = project.property("appUrl").toString().replaceAll('/+$', '')
+if (!url.startsWith("https://") || url.contains("CHANGE-ME")) throw new GradleException("gradle.properties mein appUrl par apna https link likho")
+android {
+    namespace "in.school.result"
+    compileSdk 35
+    defaultConfig {
+        applicationId "in.school.result"
+        minSdk 24
+        targetSdk 34
+        versionCode project.property("versionCode").toInteger()
+        versionName project.property("versionName")
+        buildConfigField "String", "APP_URL", "\"${url}\""
+        resValue "string", "app_name", project.property("appName")
+    }
+    buildFeatures { buildConfig true; resValues true }
+    signingConfigs { release { storeFile file("school.jks"); storePassword project.property("keyPassword"); keyAlias "school"; keyPassword project.property("keyPassword") } }
+    buildTypes { release { signingConfig signingConfigs.release; minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false }
+}
